@@ -9,6 +9,7 @@ import { Text, View } from 'react-native'
 import { FolderGit2 } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../../src/shared/worktree/create-types'
+import type { WorkspaceProviderTarget } from '../../../../../src/shared/worktree/creation/workspace-provider-target'
 import type { WorkspaceSshGate } from '../workspace-ssh-gate'
 import type { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
@@ -51,7 +52,7 @@ export function NewWorktreeFormSheet(props: {
   onAddProject: ((way: AddProjectWay) => void) | null
   repoSelection: ReturnType<typeof useWorkspaceRepos>
   project: Selection | null
-  runTarget: (Selection & { hostId: string }) | null
+  runTarget: (Selection & { hostId: string; providerTarget?: WorkspaceProviderTarget }) | null
   projectBadgeColor: string | null
   selectedRepoIsGit: boolean
   selectedRepoConnectionId: string | null

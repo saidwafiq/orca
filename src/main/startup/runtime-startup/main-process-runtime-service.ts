@@ -150,6 +150,12 @@ export function initializeMainProcessRuntime(
     recordDurableCrashBreadcrumb('agent_state_rules_active', rules)
   )
   wireRecipeWorkspaceRemoval(runtime, store, () => userDataPath)
+  const getProviderPluginService = async () => {
+    if (store.getSettings().pluginSystemEnabled !== true) {
+      return null
+    }
+    return core.pluginService ?? (await core.ensurePluginsInitialized?.()) ?? null
+  }
   runtime.setProviderWorkspaceCreator(async (repo, params, signal) => {
     const { createProviderWorkspace } = await import('../../ephemeral-vm/provider-workspace-create')
     return createProviderWorkspace({
@@ -157,14 +163,14 @@ export function initializeMainProcessRuntime(
       userDataPath,
       repo,
       params,
-      getPluginService: async () => {
-        if (store.getSettings().pluginSystemEnabled !== true) {
-          return null
-        }
-        return core.pluginService ?? (await core.ensurePluginsInitialized?.()) ?? null
-      },
+      getPluginService: getProviderPluginService,
       signal
     })
+  })
+  runtime.setProviderRecipeLister(async (repo) => {
+    const { listApprovedWorkspaceRecipes } =
+      await import('../../ephemeral-vm/provider-workspace-recipe')
+    return listApprovedWorkspaceRecipes(store, repo, getProviderPluginService)
   })
   // Each host titles its own workspaces' untitled GitHub issue links once, when they are linked.
   const disposeIssueLinkTitleFill = wireGitHubIssueLinkTitleFill(store, runtime)

@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { salvagedOptional } from '../../../../src/shared/validation/zod-salvage'
+import { WorkspaceProviderTargetSchema } from '../../../../src/shared/worktree/creation/workspace-provider-target'
 
 const createText = (name: string) => salvagedOptional(name, z.string())
 
@@ -7,7 +8,20 @@ const createText = (name: string) => salvagedOptional(name, z.string())
 // Preserve warning whitespace; consumers trim it themselves.
 export const worktreeCreateReceiptSchema = z.looseObject({
   worktree: z.looseObject({ id: z.string(), displayName: createText('displayName') }),
-  warning: createText('warning')
+  warning: createText('warning'),
+  host: salvagedOptional('host', z.looseObject({ id: z.string() })),
+  hostWarnings: salvagedOptional('hostWarnings', z.array(z.string()))
+})
+
+export const approvedWorkspaceProviderRecipeSchema = z.looseObject({
+  target: WorkspaceProviderTargetSchema,
+  name: z.string(),
+  description: createText('description'),
+  checkoutMode: z.enum(['orca-worktree', 'provisioned-root'])
+})
+
+export const worktreeProviderRecipesReplySchema = z.looseObject({
+  recipes: z.array(approvedWorkspaceProviderRecipeSchema)
 })
 
 // Only `mismatch` changes what the phone says; any other status started or had nothing to run.

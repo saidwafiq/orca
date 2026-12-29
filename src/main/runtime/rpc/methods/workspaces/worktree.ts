@@ -17,8 +17,9 @@ import { resolvePairedCallerHostId } from '../pairing/paired-caller-host-id'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import {
   WorktreeCreate,
+  WorktreeListProviderRecipes,
   WorktreePrefetchCreateBase
-} from '../../../../../shared/rpc-contract/workspaces/worktree-create-params'
+} from '#shared/rpc-contract/workspaces/worktree-create-params'
 import {
   WorktreeForceDeleteBranch,
   WorktreeRemoveRequest,
@@ -45,7 +46,10 @@ import { WORKTREE_ACTIVATE_METHOD } from './worktree-activate-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
 import { runApprovedCreatedWorktreeSetup } from '../../../workspaces/creation/created-worktree-approved-setup'
 import { worktreeCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
-import { createProviderWorktreeFromRpc } from './worktree-provider-create'
+import {
+  createProviderWorktreeFromRpc,
+  listProviderRecipesFromRpc
+} from './worktree-provider-create'
 
 function removalSelector(
   worktree: string | { selector: string; runtimeId: string },
@@ -109,6 +113,12 @@ export const WORKTREE_METHODS = [
         params,
         await readCallerStoreInstallationId(runtime.getRuntimeId(), getCanonicalUserDataPath())
       )
+  }),
+  defineMethod({
+    name: 'worktree.listProviderRecipes',
+    ...notShared('workspace'),
+    params: WorktreeListProviderRecipes,
+    handler: (params, context) => listProviderRecipesFromRpc(params, context)
   }),
   WORKTREE_SHOW_METHOD,
   WORKTREE_SLEEP_METHOD,

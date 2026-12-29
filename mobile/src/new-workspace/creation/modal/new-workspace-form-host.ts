@@ -1,3 +1,4 @@
+import type { SmartModeAvailabilityInput } from '../../source-selection/mobile-smart-source-modes'
 import {
   deriveRepoSlug,
   type PasteRepoCandidate
@@ -9,7 +10,10 @@ import {
 } from '../../../../../src/shared/execution-host/execution-host'
 import type { HostProjectGroup } from '../../../project-admission/use-host-project-groups'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
+import type {
+  MobileWorkspaceRepo,
+  NewWorktreeFolderLaunch
+} from '../forms/new-worktree-modal-types'
 
 /** The server a repo runs on; undefined for the desktop's own (local, SSH, folder). */
 export function serverOf(repo: MobileWorkspaceRepo): `runtime:${string}` | undefined {
@@ -52,4 +56,39 @@ export function formHostRepos(
     slug: deriveRepoSlug(repo)
   }))
   return { hostRepos, pasteRepos }
+}
+
+export function buildMobileSourceAvailability(
+  hasGroup: boolean,
+  hasRepo: boolean,
+  selectedRepoIsGit: boolean,
+  tasksSupported: boolean,
+  runtime: { availableProviders: readonly string[]; jiraConnection: { connected: boolean } }
+): SmartModeAvailabilityInput {
+  const providers = runtime.availableProviders
+  return {
+    textOnly: hasGroup || (hasRepo && !selectedRepoIsGit),
+    tasksSupported,
+    hasRepo,
+    githubAvailable: providers.includes('github'),
+    gitlabAvailable: providers.includes('gitlab'),
+    linearAvailable: providers.includes('linear'),
+    jiraAvailable: runtime.jiraConnection.connected && providers.includes('jira')
+  }
+}
+
+export function buildFolderLaunchSubmitArg(folderLaunch: NewWorktreeFolderLaunch | undefined) {
+  if (!folderLaunch) {
+    return {}
+  }
+  return {
+    folderLaunch: {
+      ...folderLaunch.submit,
+      executionHostId: folderLaunch.executionHostId,
+      parent: {
+        parentWorkspace: folderLaunch.parentWorkspace,
+        parentWorkspaceOrigin: 'manual' as const
+      }
+    }
+  }
 }

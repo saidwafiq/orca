@@ -1,9 +1,17 @@
 import { hashOrcaHookContent } from '../../shared/hashing/orca-hook-content-hash'
 import type { Repo } from '../../shared/repository/repo-types'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import { getProjectHostSetupForRepo } from '#shared/project/host-setup/project-host-setup-lookup'
+import {
+  getProjectIdentityKey,
+  isRepoKeyedProjectId
+} from '#shared/project/host-setup/project-host-setup-projection'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   formatWorkspaceProviderTarget,
+  type ApprovedWorkspaceProviderRecipe,
   type WorkspaceProviderTarget
-} from '../../shared/worktree/creation/workspace-provider-target'
+} from '#shared/worktree/creation/workspace-provider-target'
 import { isOrcaHookContentApproved } from '../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import { getVmRecipeTrustContent } from '../../shared/workspace-setup/hooks/vm-recipe-trust-content'
 import type { OrcaVmRecipe } from '../../shared/workspace-setup/orca-yaml-hook-types'
@@ -110,4 +118,70 @@ export async function resolveApprovedWorkspaceRecipe(
     }
   }
   return { recipe, assertApproval }
+}
+
+export function resolveProviderEligibleProjectId(
+  store: Store,
+  repo: Repo
+): { ok: true; projectId: string } | { ok: false; reason: 'not-local-git' | 'no-network-remote' } {
+  if (isFolderRepo(repo) || !isRepoOnCatalogHost(repo)) {
+    return { ok: false, reason: 'not-local-git' }
+  }
+  const identity = getProjectIdentityKey(repo)
+  const projectId = identity.startsWith('github:')
+    ? identity
+    : getProjectHostSetupForRepo(store.getProjectHostSetups(), repo).projectId
+  if (!projectId || isRepoKeyedProjectId(projectId)) {
+    return { ok: false, reason: 'no-network-remote' }
+  }
+  return { ok: true, projectId }
+}
+
+export async function listApprovedWorkspaceRecipes(
+  store: Store,
+  repo: Repo,
+  getPluginService: () =>
+    | PluginService
+    | null
+    | undefined
+    | Promise<PluginService | null | undefined>
+): Promise<ApprovedWorkspaceProviderRecipe[]> {
+  if (!resolveProviderEligibleProjectId(store, repo).ok) {
+    return []
+  }
+  const hooks = await loadHooksAsync(repo.path)
+  const repoRecipes = hooks?.environmentRecipes ?? []
+  const shadowedIds = new Set(repoRecipes.map((recipe) => recipe.id))
+  const out: ApprovedWorkspaceProviderRecipe[] = []
+  if (repoRecipes.length > 0 && hooks) {
+    const hash = hashOrcaHookContent(getVmRecipeTrustContent(hooks))
+    if (isWorkspaceRecipeApproved(store, repo.id, hash)) {
+      for (const recipe of repoRecipes) {
+        out.push({
+          target: { kind: 'recipe', id: recipe.id },
+          name: recipe.name,
+          ...(recipe.description ? { description: recipe.description } : {}),
+          checkoutMode: recipe.checkoutMode ?? 'orca-worktree'
+        })
+      }
+    }
+  }
+  const plugins = await getPluginService()
+  if (plugins) {
+    await plugins.whenReady()
+    const { listLiveApprovedPluginVmRecipes } =
+      await import('../plugins/contributions/plugin-approved-vm-recipes')
+    for (const entry of listLiveApprovedPluginVmRecipes(plugins)) {
+      if (shadowedIds.has(entry.recipe.id)) {
+        continue
+      }
+      out.push({
+        target: { kind: 'plugin', pluginKey: entry.pluginKey, id: entry.recipe.id },
+        name: entry.recipe.name,
+        ...(entry.recipe.description ? { description: entry.recipe.description } : {}),
+        checkoutMode: entry.recipe.checkoutMode ?? 'orca-worktree'
+      })
+    }
+  }
+  return out
 }

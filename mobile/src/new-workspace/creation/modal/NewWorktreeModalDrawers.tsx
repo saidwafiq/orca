@@ -1,5 +1,9 @@
 import { View } from 'react-native'
 import { getRepoExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import {
+  formatWorkspaceProviderTarget,
+  type WorkspaceProviderTarget
+} from '../../../../../src/shared/worktree/creation/workspace-provider-target'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { SmartModeAvailabilityInput } from '../../source-selection/mobile-smart-source-modes'
 import type { PasteRepoCandidate } from '../../source-selection/smart-source-paste-intent'
@@ -47,6 +51,7 @@ export function NewWorktreeModalDrawers(props: {
   /** Folder-backed groups, after the projects: picking one makes a folder workspace over the group. */
   groupPickerItems: NewWorkspaceGroupOption[]
   selectedProjectId: string | null
+  selectedProviderTarget?: WorkspaceProviderTarget | null
   runTargetPickerItems: NewWorkspaceRunTargetOption<MobileWorkspaceRepo>[]
   agentPicker: WorkspaceAgentPicker
   setupTrustPrompt: OrcaHookTrustPrompt | null
@@ -54,6 +59,7 @@ export function NewWorktreeModalDrawers(props: {
   onSourceRepoChange: (repo: MobileWorkspaceRepo) => void
   onRepoChange: (repo: MobileWorkspaceRepo) => void
   onRunTargetChange?: (repo: MobileWorkspaceRepo) => void
+  onProviderTargetChange?: (repo: MobileWorkspaceRepo, target: WorkspaceProviderTarget) => void
   onGroupChange: (group: NewWorkspaceGroupOption['group']) => void
   onAgentChange: (agent: NewWorktreeAgentOption) => void
   onTransitionToForm: () => void
@@ -126,10 +132,28 @@ export function NewWorktreeModalDrawers(props: {
         visible={props.visible && props.drawerView === 'runTarget'}
         title={t('components.newWorktreeModalDrawers.runOn', 'Run on')}
         items={props.runTargetPickerItems}
-        selectedId={props.selectedRepo ? getRepoExecutionHostId(props.selectedRepo) : ''}
-        onSelect={(item) => (props.onRunTargetChange ?? props.onRepoChange)(item.repo)}
+        selectedId={
+          props.selectedProviderTarget
+            ? formatWorkspaceProviderTarget(props.selectedProviderTarget)
+            : props.selectedRepo
+              ? getRepoExecutionHostId(props.selectedRepo)
+              : ''
+        }
+        onSelect={(item) => {
+          if (item.providerTarget && props.onProviderTargetChange) {
+            props.onProviderTargetChange(item.repo, item.providerTarget)
+          } else {
+            ;(props.onRunTargetChange ?? props.onRepoChange)(item.repo)
+          }
+        }}
         onClose={props.onTransitionToForm}
-        renderIcon={(item) => <HostKindIcon hostId={item.hostId} size={18} />}
+        renderIcon={(item) => (
+          <HostKindIcon
+            hostId={item.hostId}
+            isProviderVm={item.providerTarget !== undefined}
+            size={18}
+          />
+        )}
       />
 
       <PickerListDrawer

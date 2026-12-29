@@ -54,6 +54,13 @@ export function formatWorkspaceProviderTarget(target: WorkspaceProviderTarget): 
     : `recipe:${target.id}`
 }
 
+export type ApprovedWorkspaceProviderRecipe = {
+  target: WorkspaceProviderTarget
+  name: string
+  description?: string
+  checkoutMode: EphemeralVmCheckoutMode
+}
+
 export type ProviderWorktreeCreateResult = RuntimeWorktreeCreateResult & {
   schemaVersion: 1
   host: {

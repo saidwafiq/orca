@@ -1274,7 +1274,11 @@ import {
   WorkspacePortScanParams
 } from './workspaces/workspace-ports-params'
 import { SetCollapsedParams } from './workspaces/workspace-view-collapse-params'
-import { WorktreeCreate, WorktreePrefetchCreateBase } from './workspaces/worktree-create-params'
+import {
+  WorktreeCreate,
+  WorktreeListProviderRecipes,
+  WorktreePrefetchCreateBase
+} from './workspaces/worktree-create-params'
 import {
   WorktreeActivate,
   WorktreeArchive,
@@ -2699,6 +2703,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'worktree.forceDeleteBranch': WorktreeForceDeleteBranch,
   'worktree.lineageList': null,
   'worktree.list': WorktreeListParams,
+  'worktree.listProviderRecipes': WorktreeListProviderRecipes,
   'worktree.listRetiredNames': WorktreeDetectedListParams,
   'worktree.persistSortOrder': WorktreeSortOrder,
   'worktree.prefetchCreateBase': WorktreePrefetchCreateBase,

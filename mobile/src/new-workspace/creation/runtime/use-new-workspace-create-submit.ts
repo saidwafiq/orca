@@ -1,5 +1,4 @@
 import type { RepoChoices } from '../workspace-create-params'
-import { settingsRead } from '../../../settings/mobile-settings-read-operations'
 import { createdWorkspaceWarning } from '../../../host-new-worktree-session-route'
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import type { PersistedTrustedOrcaHooks } from '../../../../../src/shared/workspace-setup/orca-yaml-hook-types'
@@ -8,23 +7,24 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import * as createCopy from './new-workspace-create-copy'
 import { triggerError, triggerSuccess } from '../../../platform/haptics/haptics'
 import type { WorktreeCreateParent } from '../worktree-create-retry'
-import { createBlankWorkspace } from '../blank-workspace-create'
 import { isMobileTuiAgentEnabled } from '../../../agents/mobile-tui-agents'
 import { createSetupNeedsTrustCheck, resolveCreateSetupApproval } from '../setup-hook-trust'
 import {
   composerSetupHooksCreateSource,
-  createWorkspaceFromComposerSource,
   resolveComposerSelectionBase,
   composerCreateRepoId
 } from '../source-workspace-create'
 import { createdSetupReviewPrompt } from '../created-worktree-setup-review'
-import { saveStartupPolicy } from './setup-agent-startup-policy-save'
+import {
+  refreshLatestRuntimeSettings,
+  resolveSubmitSetupDecision,
+  saveStartupPolicy
+} from './setup-agent-startup-policy-save'
 import {
   useNewWorkspaceSetupTrust,
   type CreateOptions,
   type SheetSetupTrustPrompt
 } from './use-new-workspace-setup-trust'
-import { normalizeWorkspaceAgent } from '../workspace-agent-selection'
 import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../../src/shared/worktree/create-types'
 import type { AgentLaunchSupport } from '../../../session/agent-launch/agent-launch-request'
 import type { WorkspaceSshGate } from '../workspace-ssh-gate'
@@ -46,6 +46,10 @@ import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../../src/shared/execution-host/execution-host'
+import {
+  dispatchWorkspaceCreate,
+  type ProviderWorkspaceSubmitContext
+} from '../provider-workspace-create'
 import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
 import type { NewWorktreeDrawerView } from '../modal/use-new-worktree-drawer-navigation'
 import { suggestCreatureNameForPaths as getSuggestedCreatureName } from '../../../../../src/shared/worktree/naming/worktree-name-suggestion'
@@ -55,6 +59,7 @@ type Composer = ReturnType<typeof useMobileComposerSource>
 export function useNewWorkspaceCreateSubmit(args: {
   repoChoices?: RepoChoices
   client: RpcClient | null
+  providerTarget?: ProviderWorkspaceSubmitContext | null
   hostId?: string
   repos: readonly MobileWorkspaceRepo[]
   selectedRepo: MobileWorkspaceRepo | null
@@ -135,18 +140,11 @@ export function useNewWorkspaceCreateSubmit(args: {
         args.setError(createCopy.connectBeforeCreateMessage(selectedRepo.displayName))
         return
       }
-      let latestRuntimeSettings = args.runtimeSettings
-      try {
-        const settingsReply = await settingsRead.request(client)
-        const settings = settingsRead.interpret(settingsReply)
-        if (settings.accepted) {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
-          latestRuntimeSettings = settings.value as NewWorktreeRuntimeSettings
-          args.setRuntimeSettings(latestRuntimeSettings)
-        }
-      } catch {
-        // The runtime validates the same setting before spawning.
-      }
+      const latestRuntimeSettings = await refreshLatestRuntimeSettings(
+        client,
+        args.runtimeSettings,
+        args.setRuntimeSettings
+      )
       if (
         args.selectedAgent.id !== '__blank__' &&
         !isMobileTuiAgentEnabled(args.selectedAgent.id, latestRuntimeSettings?.disabledTuiAgents)
@@ -172,6 +170,8 @@ export function useNewWorkspaceCreateSubmit(args: {
       const selection =
         options.selection ??
         (composed && (await resolveComposerSelectionBase(client, composed, selectedRepo.id)))
+
+      const providerTarget = folder ? null : (args.providerTarget ?? null)
       const createRepoId = composerCreateRepoId(selection, selectedRepo.id)
       // Setup is checked and shown for the repo the create lands in, which a work item may not share.
       const setupRepo =
@@ -182,27 +182,21 @@ export function useNewWorkspaceCreateSubmit(args: {
         args.setError(createCopy.projectUnavailableOnHostMessage())
         return
       }
-      let setupDecision: WorkspaceCreateSetupDecision = 'inherit'
-      if (options.setupOverride) {
-        setupDecision = options.setupOverride
-      } else if (args.setupCommand) {
-        if (args.setupRunPolicy === 'ask') {
-          if (!args.setupDecisionChoice) {
-            args.setError(createCopy.chooseSetupScriptMessage())
-            return
-          }
-          setupDecision = args.setupDecisionChoice
-        } else {
-          setupDecision = args.runSetup ? 'run' : 'skip'
-        }
+      const setupDecision = providerTarget
+        ? 'skip'
+        : resolveSubmitSetupDecision({ ...args, override: options.setupOverride })
+      if (!setupDecision) {
+        args.setError(createCopy.chooseSetupScriptMessage())
+        return
       }
       let setupApproval = options.setupApproval
-      // The checkout may lack setup the created branch has, so check whenever setup isn't skipped.
-      const needsTrustCheck = createSetupNeedsTrustCheck({
-        sameRepo: setupRepo.id === selectedRepo.id,
-        decision: setupDecision,
-        runPolicy: args.setupRunPolicy
-      })
+      const needsTrustCheck =
+        !providerTarget &&
+        createSetupNeedsTrustCheck({
+          sameRepo: setupRepo.id === selectedRepo.id,
+          decision: setupDecision,
+          runPolicy: args.setupRunPolicy
+        })
       if (needsTrustCheck && !setupApproval) {
         const resolved = await resolveCreateSetupApproval({
           client,
@@ -217,42 +211,38 @@ export function useNewWorkspaceCreateSubmit(args: {
         }
         setupApproval = resolved.approved
       }
-      if (!(await saveStartupPolicy(client, setupRepo, args.setupWait, args.setError))) {
+      if (
+        !providerTarget &&
+        !(await saveStartupPolicy(client, setupRepo, args.setupWait, args.setError))
+      ) {
         return
       }
       const createdWithAgentId =
         args.selectedAgent.id !== '__blank__' ? args.selectedAgent.id : undefined
+      const worktreeCreateIdempotency = args.getWorktreeCreateCutoverSupport()
       const common = {
         client,
         setupDecision,
         approvedSetupHash: setupApproval?.approvedSetupHash,
-        worktreeCreateIdempotency: args.getWorktreeCreateCutoverSupport(),
+        worktreeCreateIdempotency,
         agentLaunchSupported: args.getAgentLaunchSupport(),
         repoChoices: createRepoId === selectedRepo.id ? args.repoChoices : undefined,
         parent: folder?.parent
       }
-      const result = selection
-        ? await createWorkspaceFromComposerSource({
-            ...common,
-            hostId: args.hostId,
-            selection,
-            targetRepoId: selectedRepo.id,
-            agent: { choice: normalizeWorkspaceAgent(args.selectedAgent.id) ?? 'blank' },
-            workspaceName: trimmedName || undefined,
-            note: args.note.trim() || undefined,
-            nameIsAutoManaged: args.composer.isNameAutoManaged,
-            branchIntentSupported: args.getBranchIntentSupport(
-              selection.kind === 'branch' && selection.reuse ? 'open-existing-v2' : 'create-new'
-            )
-          })
-        : await createBlankWorkspace({
-            ...common,
-            repoId: selectedRepo.id,
-            baseName,
-            nameWasGenerated: !trimmedName,
-            createdWithAgentId,
-            comment: args.note.trim() || undefined
-          })
+      const result = await dispatchWorkspaceCreate({
+        providerTarget,
+        common,
+        hostId: args.hostId,
+        repoId: selectedRepo.id,
+        baseName,
+        trimmedName,
+        selection,
+        selectedAgentId: args.selectedAgent.id,
+        createdWithAgentId,
+        note: args.note.trim() || undefined,
+        nameIsAutoManaged: args.composer.isNameAutoManaged,
+        getBranchIntentSupport: args.getBranchIntentSupport
+      })
       if ('error' in result) {
         // Refused on a resend after a lost reply: the first send may have created it.
         outcome = result.replayed ? 'uncertain' : 'failed'
@@ -286,7 +276,12 @@ export function useNewWorkspaceCreateSubmit(args: {
         return
       }
       args.onClose()
-      args.onCreated(created.worktreeId, created.name, createdWorkspaceWarning(created.warning))
+      args.onCreated(
+        created.worktreeId,
+        created.name,
+        createdWorkspaceWarning(created.warning),
+        created.executionHost
+      )
     } catch (error) {
       // A lost reply may still have created it.
       outcome = isRpcDeliveryUnknown(error) ? 'uncertain' : 'failed'

@@ -1,14 +1,6 @@
 import { z } from 'zod'
 import { errorMessage } from '../../shared/errors/error-message'
-import {
-  isRepoOnCatalogHost,
-  toRuntimeExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import { getProjectHostSetupForRepo } from '../../shared/project/host-setup/project-host-setup-lookup'
-import {
-  getProjectIdentityKey,
-  isRepoKeyedProjectId
-} from '../../shared/project/host-setup/project-host-setup-projection'
+import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
 import {
   getEphemeralVmRecipeResultCheckoutMode,
   getEphemeralVmRecipeResultProjectRoot
@@ -20,7 +12,6 @@ import {
   WORKTREE_PROVISIONED_ROOT_RUNTIME_CAPABILITY
 } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { resolveEnvironment } from '../../shared/remote-runtime/host-store/runtime-environment-store'
-import { isFolderRepo } from '../../shared/repository/repo-kind'
 import type { Repo } from '../../shared/repository/repo-types'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
@@ -41,7 +32,10 @@ import { getLocalProjectGitExecOptions } from '../workspaces/execution-host/proj
 import { cleanupOwnedEphemeralVmRuntime } from './owned-runtime-cleanup'
 import { attachEphemeralVmRuntimeToWorkspace } from './runtime-attachment'
 import { ProviderWorkspaceCreateError } from './provider-workspace-create-error'
-import { resolveProviderWorkspaceRecipe } from './provider-workspace-recipe'
+import {
+  resolveProviderEligibleProjectId,
+  resolveProviderWorkspaceRecipe
+} from './provider-workspace-recipe'
 
 const ENVIRONMENT_STEP_TIMEOUT_MS = 10 * 60_000
 const RegisteredProject = lazyZodSchema(() =>
@@ -61,18 +55,15 @@ export async function createProviderWorkspace(input: {
   signal?: AbortSignal
 }): Promise<ProviderWorktreeCreateResult> {
   const { store, userDataPath, repo, params, signal } = input
-  if (isFolderRepo(repo) || !isRepoOnCatalogHost(repo)) {
-    throw new InvalidArgumentError('--on with a provider requires a local Git repository.')
-  }
-  const identity = getProjectIdentityKey(repo)
-  const projectId = identity.startsWith('github:')
-    ? identity
-    : getProjectHostSetupForRepo(store.getProjectHostSetups(), repo).projectId
-  if (!projectId || isRepoKeyedProjectId(projectId)) {
+  const eligibility = resolveProviderEligibleProjectId(store, repo)
+  if (!eligibility.ok) {
     throw new InvalidArgumentError(
-      'Provider workspaces require a project with a network Git remote.'
+      eligibility.reason === 'not-local-git'
+        ? '--on with a provider requires a local Git repository.'
+        : 'Provider workspaces require a project with a network Git remote.'
     )
   }
+  const { projectId } = eligibility
   const { target } = params
   const spelledTarget = formatWorkspaceProviderTarget(target)
   const { recipe, assertApproval } = await resolveProviderWorkspaceRecipe(

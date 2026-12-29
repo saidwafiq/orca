@@ -10,6 +10,11 @@ import {
   getProjectProviderIdentity
 } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
 import { getRepoHostIdentity } from '../../../../../src/shared/repository/repo-host-identity'
+import {
+  formatWorkspaceProviderTarget,
+  type ApprovedWorkspaceProviderRecipe,
+  type WorkspaceProviderTarget
+} from '../../../../../src/shared/worktree/creation/workspace-provider-target'
 import { translate, type Translate } from '../../../i18n/mobile-i18n'
 import { isSameMobileWorkspaceRepo } from '../../../worktree/repositories/new-workspace-dialog-repo-selection'
 import { getTranslatedHostContextLabel } from '../../../worktree/row-presentation/worktree-host-context-labels'
@@ -32,6 +37,7 @@ export type NewWorkspaceRunTargetOption<TRepo extends WorkspaceRepo> = {
   label: string
   detail: string
   repo: TRepo
+  providerTarget?: WorkspaceProviderTarget
 }
 
 function getCheckoutOptionId(repo: WorkspaceRepo): string {
@@ -170,4 +176,32 @@ export function buildNewWorkspaceRunTargetOptions<TRepo extends WorkspaceRepo>(
     }
   }
   return [...options.values()]
+}
+
+export function getNewWorkspaceProviderRunTarget(recipe: ApprovedWorkspaceProviderRecipe): {
+  hostId: ExecutionHostId
+  label: string
+  detail: string
+  providerTarget: WorkspaceProviderTarget
+} {
+  return {
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    label: recipe.name,
+    detail: recipe.description ?? formatWorkspaceProviderTarget(recipe.target),
+    providerTarget: recipe.target
+  }
+}
+
+export function buildNewWorkspaceProviderRunTargetOptions<TRepo extends WorkspaceRepo>(
+  localRepo: TRepo | null,
+  recipes: readonly ApprovedWorkspaceProviderRecipe[]
+): NewWorkspaceRunTargetOption<TRepo>[] {
+  if (!localRepo || recipes.length === 0) {
+    return []
+  }
+  return recipes.map((recipe) => ({
+    id: formatWorkspaceProviderTarget(recipe.target),
+    ...getNewWorkspaceProviderRunTarget(recipe),
+    repo: localRepo
+  }))
 }

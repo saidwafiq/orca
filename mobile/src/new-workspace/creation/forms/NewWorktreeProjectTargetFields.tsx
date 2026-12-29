@@ -11,6 +11,8 @@ import {
 import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
+import type { WorkspaceProviderTarget } from '../../../../../src/shared/worktree/creation/workspace-provider-target'
+
 type Selection = { label: string; detail?: string }
 
 /** The form's "Where" group: which project, and which host it runs on. */
@@ -26,7 +28,7 @@ export function NewWorktreeProjectTargetFields({
   creating: boolean
   repoSelection: ReturnType<typeof useWorkspaceRepos>
   project: Selection | null
-  runTarget: (Selection & { hostId: string }) | null
+  runTarget: (Selection & { hostId: string; providerTarget?: WorkspaceProviderTarget }) | null
   projectBadgeColor: string | null
   onOpenProject: () => void
   onOpenRunTarget: (() => void) | undefined
@@ -61,7 +63,13 @@ export function NewWorktreeProjectTargetFields({
         <ListRow
           key="runTarget"
           title={runOnTitle}
-          leading={<HostKindIcon hostId={runTarget?.hostId} size={18} />}
+          leading={
+            <HostKindIcon
+              hostId={runTarget?.hostId}
+              isProviderVm={runTarget?.providerTarget !== undefined}
+              size={18}
+            />
+          }
           value={runTargetValue}
           picker={onOpenRunTarget !== undefined}
           // A run target belongs to a project; until one is picked there is nothing to choose.

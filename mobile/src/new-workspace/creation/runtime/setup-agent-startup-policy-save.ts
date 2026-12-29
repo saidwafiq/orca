@@ -1,3 +1,6 @@
+import type { SetupDecision } from '../../../../../src/shared/worktree/create-types'
+import { settingsRead } from '../../../settings/mobile-settings-read-operations'
+import type { NewWorktreeRuntimeSettings } from './new-worktree-agent-selection'
 import * as z from 'zod'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { translate } from '../../../i18n/mobile-i18n'
@@ -6,7 +9,7 @@ import {
   getRepoSetupAgentStartupPolicy
 } from '../../../../../src/shared/workspace-setup/repo-hook-settings-defaults'
 import { newWorkspaceRepoHookSettingsWrite } from './new-workspace-operations'
-import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
+import type { MobileWorkspaceRepo, SetupRunPolicy } from '../forms/new-worktree-modal-types'
 import { listHostRepos } from '../../../worktree/repositories/server-repos'
 
 const startupPolicyReplySchema = z.looseObject({
@@ -69,4 +72,43 @@ export async function saveStartupPolicy(
     )
     return false
   }
+}
+
+export function resolveSubmitSetupDecision(args: {
+  override?: SetupDecision
+  setupCommand: string | null
+  setupRunPolicy: SetupRunPolicy
+  setupDecisionChoice: Exclude<SetupDecision, 'inherit'> | null
+  runSetup: boolean
+}): SetupDecision | null {
+  if (args.override) {
+    return args.override
+  }
+  if (!args.setupCommand) {
+    return 'inherit'
+  }
+  if (args.setupRunPolicy === 'ask') {
+    return args.setupDecisionChoice
+  }
+  return args.runSetup ? 'run' : 'skip'
+}
+
+export async function refreshLatestRuntimeSettings(
+  client: RpcClient,
+  fallback: NewWorktreeRuntimeSettings | null,
+  onUpdate: (settings: NewWorktreeRuntimeSettings) => void
+): Promise<NewWorktreeRuntimeSettings | null> {
+  try {
+    const reply = await settingsRead.request(client)
+    const settings = settingsRead.interpret(reply)
+    if (settings.accepted) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
+      const next = settings.value as NewWorktreeRuntimeSettings
+      onUpdate(next)
+      return next
+    }
+  } catch {
+    // The runtime validates the same setting before spawning.
+  }
+  return fallback
 }

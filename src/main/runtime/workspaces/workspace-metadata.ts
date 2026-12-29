@@ -20,9 +20,10 @@ import { countUnreadWorkspaces } from './metadata/unread-workspace-count'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type {
+  ApprovedWorkspaceProviderRecipe,
   ProviderWorktreeCreateResult,
   WorkspaceProviderTarget
-} from '../../../shared/worktree/creation/workspace-provider-target'
+} from '#shared/worktree/creation/workspace-provider-target'
 import type { RuntimeRepoSelector } from './catalog/runtime-repo-selector'
 
 export type ProviderWorkspaceCreateParams = {
@@ -39,15 +40,31 @@ type ProviderWorkspaceCreator = (
   signal?: AbortSignal
 ) => Promise<ProviderWorktreeCreateResult>
 
+type ProviderRecipeLister = (repo: Repo) => Promise<ApprovedWorkspaceProviderRecipe[]>
+
 function writesWorkspaceRecords(domains: readonly string[] | undefined): boolean {
   return domains === undefined || WORKSPACE_RECORD_DOMAINS.some((d) => domains.includes(d))
 }
 
 export abstract class RuntimeWorkspaceMetadata extends OrcaRuntimeWithActivateManagedWorktree {
   private providerWorkspaceCreator?: ProviderWorkspaceCreator
+  private providerRecipeLister?: ProviderRecipeLister
 
   setProviderWorkspaceCreator(create: ProviderWorkspaceCreator): void {
     this.providerWorkspaceCreator = create
+  }
+
+  setProviderRecipeLister(list: ProviderRecipeLister): void {
+    this.providerRecipeLister = list
+  }
+
+  async listManagedProviderRecipes(
+    repoSelector: RuntimeRepoSelector
+  ): Promise<ApprovedWorkspaceProviderRecipe[]> {
+    if (!this.providerRecipeLister || !this.providerWorkspaceCreator) {
+      return []
+    }
+    return this.providerRecipeLister(await this.resolveRepoSelector(repoSelector))
   }
 
   protected override supportsProviderWorkspaceCreate(): boolean {

@@ -228,3 +228,12 @@ export const WorktreePrefetchCreateBase = lazyZodSchema(() =>
     baseBranch: OptionalString
   })
 )
+
+export const WorktreeListProviderRecipes = lazyZodSchema(() =>
+  z.object({
+    repo: z
+      .unknown()
+      .transform((v) => (typeof v === 'string' ? v : ''))
+      .pipe(z.string().min(1, 'Missing repo selector'))
+  })
+)

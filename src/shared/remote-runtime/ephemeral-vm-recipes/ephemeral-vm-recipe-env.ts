@@ -86,14 +86,14 @@ export function isRecipeEnvNamePassed(
 
 /** The inherited part of a recipe script's environment. */
 export function buildRecipeInheritedEnv(
-  source: NodeJS.ProcessEnv,
+  source: Record<string, string | undefined>,
   passEnv: readonly string[] | undefined,
   platform: NodeJS.Platform = process.platform
-): NodeJS.ProcessEnv {
+): Record<string, string | undefined> {
   if (!passEnv) {
     return { ...source }
   }
-  const env: NodeJS.ProcessEnv = {}
+  const env: Record<string, string | undefined> = {}
   for (const [name, value] of Object.entries(source)) {
     if (value !== undefined && isRecipeEnvNamePassed(name, passEnv, platform)) {
       env[name] = value

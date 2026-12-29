@@ -10,7 +10,8 @@ import {
   agentLaunchCreateReceiptSchema,
   approvedSetupRunSchema,
   worktreeCreateReceiptSchema,
-  worktreeHostedBaseSchema
+  worktreeHostedBaseSchema,
+  worktreeProviderRecipesReplySchema
 } from './workspace-create-reply-schema'
 import { taskRuntimeStatusSchema } from '../../tasks/screen-state/task-runtime-reply-schema'
 
@@ -89,6 +90,17 @@ export const worktreeCreateCapabilityRead = connectionHostStatusRead(
       read: rpcResultVariant('runtime-status', taskRuntimeStatusSchema)
     })
   )
+)
+
+// Older hosts without provider recipe listing return an empty list by skipping refusal.
+export const worktreeProviderRecipesRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'worktree.list-provider-recipes-or-skip',
+    method: 'worktree.listProviderRecipes',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('provider-recipes', worktreeProviderRecipesReplySchema)
+  })
 )
 
 // Warmup refusal only loses a speed-up, including on older hosts without the method.

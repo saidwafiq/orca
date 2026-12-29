@@ -3,6 +3,7 @@ import { readSetupTrustMismatch } from './created-worktree-setup-review'
 import { EMPTY_ORCA_HOOK_CONTENT_HASH } from '../../../../src/shared/hashing/orca-hook-content-hash'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { AgentLaunchPrompt } from '../../../../src/shared/agent-launch/contracts/agent-launch-intent'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
@@ -52,6 +53,7 @@ export type WorktreeCreateResult =
       name: string
       structuredTabId?: string
       warning?: string
+      executionHost?: ExecutionHostId
       setupTrustMismatch?: SetupTrustMismatch
     }
   /** `replayed`: the refusal answered a resend after a lost reply; `outcomeUnknown`: host could not confirm the prior attempt. */
